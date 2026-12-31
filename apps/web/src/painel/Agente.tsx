@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowUpRight, CircleCheck, CircleX, LoaderCircle } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, CircleCheck, CircleX, LoaderCircle, Sparkles } from 'lucide-react'
 import type { ResumoExecucao } from '@mf/shared/api'
 import { api } from './api'
-import { Cartao, Carregando, Erro, Etiqueta, Indicador, Vazio } from './ui'
+import { Botao, Cartao, Carregando, CLASSE_CAMPO, Erro, Etiqueta, Indicador, Vazio } from './ui'
 import { dataHora, duracao, numero } from './tema'
 
 const ESTADOS = {
@@ -12,9 +12,12 @@ const ESTADOS = {
   falhou: { rotulo: 'falhou', tom: 'ferrugem' as const, Icone: CircleX },
 }
 
-export default function Agente() {
+export default function Agente({ clusters }: { clusters: { slug: string; nome: string }[] }) {
   const [lista, setLista] = useState<ResumoExecucao[] | null>(null)
   const [erro, setErro] = useState('')
+  const [escolhido, setEscolhido] = useState('')
+  const [aGerar, setAGerar] = useState(false)
+  const navegar = useNavigate()
 
   useEffect(() => {
     api
@@ -23,8 +26,31 @@ export default function Agente() {
       .catch((e) => setErro(e instanceof Error ? e.message : 'Erro'))
   }, [])
 
-  if (erro) return <Erro mensagem={erro} />
-  if (!lista) return <Carregando texto="A carregar execuções" />
+  useEffect(() => {
+    if (!escolhido && clusters[0]) setEscolhido(clusters[0].slug)
+  }, [clusters, escolhido])
+
+  async function gerar() {
+    if (!escolhido || aGerar) return
+    setAGerar(true)
+    setErro('')
+    try {
+      await api.gerarAngulos(escolhido)
+      setLista(await api.execucoes())
+      navegar(`/painel/clusters/${escolhido}`)
+    } catch (e) {
+      setErro(
+        e instanceof Error
+          ? `${e.message} O agente pode ter passado o tempo limite da função. Tenta outra vez.`
+          : 'Não foi possível gerar',
+      )
+      setLista(await api.execucoes().catch(() => lista ?? []))
+    } finally {
+      setAGerar(false)
+    }
+  }
+
+  if (!lista) return erro ? <Erro mensagem={erro} /> : <Carregando texto="A carregar execuções" />
 
   const concluidas = lista.filter((e) => e.estado === 'concluida')
   const tokens = lista.reduce((soma, e) => soma + e.tokensEntrada + e.tokensSaida, 0)
@@ -32,12 +58,53 @@ export default function Agente() {
 
   return (
     <div className="space-y-5">
+      {erro ? <Erro mensagem={erro} /> : null}
+
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Indicador valor={lista.length} rotulo="Execuções" nota="desde o primeiro teste" />
         <Indicador valor={concluidas.length} rotulo="Concluídas" tom="jade" />
         <Indicador valor={angulos} rotulo="Ângulos gerados" tom="ouro" />
         <Indicador valor={numero(tokens)} rotulo="Tokens consumidos" />
       </div>
+
+      <Cartao
+        titulo="Gerar ângulos para um cluster"
+        nota="Escolhe o cluster e o agente trata do resto. Demora entre trinta segundos e um minuto, porque vai consultando os dados antes de entregar."
+      >
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-56 flex-1">
+            <span className="mb-1.5 block text-xs text-tinta-fraca">Cluster</span>
+            <select
+              value={escolhido}
+              onChange={(e) => setEscolhido(e.target.value)}
+              disabled={aGerar}
+              className={`${CLASSE_CAMPO} cursor-pointer`}
+            >
+              {clusters.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <Botao tom="ouro" onClick={gerar} disabled={aGerar || !escolhido}>
+            {aGerar ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {aGerar ? 'O agente está a trabalhar' : 'Gerar cinco ângulos'}
+          </Botao>
+        </div>
+
+        {aGerar ? (
+          <p className="mt-4 text-xs leading-relaxed text-tinta-fraca">
+            Não feches a página. Quando terminar abro o cluster com os ângulos e o rasto do que ele
+            consultou.
+          </p>
+        ) : null}
+      </Cartao>
 
       <Cartao
         titulo="O que este agente faz"

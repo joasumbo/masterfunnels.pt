@@ -140,7 +140,7 @@ export default function Painel() {
             path="clusters/:slug"
             element={<Cluster clusters={clustersSimples} aoMudar={refrescar} />}
           />
-          <Route path="agente" element={<Agente />} />
+          <Route path="agente" element={<Agente clusters={clustersSimples} />} />
           <Route path="*" element={<VisaoGeral resumo={resumo} />} />
         </Routes>
       ) : null}
